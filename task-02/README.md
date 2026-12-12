@@ -1,6 +1,6 @@
 # Задача 2
 
-Генератор текста по цепям Маркова. Нужен Python 3, библиотеки не нужны.
+Генератор текста по цепям Маркова.
 
 ```powershell
 python generate.py examples/kapitanskaya_dochka.txt 60 --chain 2
