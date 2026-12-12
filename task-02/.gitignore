@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+austen.txt
+melville.txt
