@@ -5,5 +5,4 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend.py .
 
-EXPOSE 3001
-CMD ["python", "backend.py"]
+CMD ["gunicorn", "--bind", "unix:/run/kitty/backend.sock", "--umask", "0", "backend:app"]
