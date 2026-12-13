@@ -6,5 +6,4 @@ RUN npm install
 COPY frontend.ts index.jade tsconfig.json ./
 RUN npm run build
 
-EXPOSE 3000
-CMD ["npm", "start"]
+CMD ["sh", "-c", "rm -f /run/kitty/frontend.sock && umask 000 && exec npm start"]

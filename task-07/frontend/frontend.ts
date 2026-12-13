@@ -5,7 +5,7 @@ const app = express();
 app.set("views", path.join(__dirname, "/"));
 app.set("view engine", "jade");
 
-const port = 3000;
+const socket = "/run/kitty/frontend.sock";
 const backendUrl = process.env.BACKEND_URL || "http://backend:3000";
 
 app.get("/", async (_req, res) => {
@@ -25,6 +25,6 @@ app.get("/", async (_req, res) => {
     }
 });
 
-app.listen(port, () => {
-    console.log(`Frontend app listening on port ${port}`);
+app.listen(socket, () => {
+    console.log(`Frontend app listening on ${socket}`);
 });
