@@ -5,6 +5,14 @@ from pathlib import Path
 
 
 def read_words(path):
+    """
+    >>> from tempfile import TemporaryDirectory
+    >>> with TemporaryDirectory() as d:
+    ...     p = Path(d) / "words.txt"
+    ...     _ = p.write_text("Кот, и кот!", encoding="utf-8-sig")
+    ...     read_words(p)
+    ['Кот,', 'и', 'кот!']
+    """
     text = Path(path).read_text(encoding="utf-8-sig")
     start = re.search(r"^\*{3} START OF (?:THE|THIS) PROJECT GUTENBERG EBOOK.*$", text, re.M)
     if start:
@@ -16,6 +24,10 @@ def read_words(path):
 
 
 def make_chains(words, chain_size):
+    """
+    >>> make_chains("А Б А В".split(), 2)
+    {('А',): ['Б', 'В'], ('Б',): ['А']}
+    """
     if chain_size < 2:
         raise ValueError("Длина цепочки должна быть не меньше двух.")
     chains = {}
@@ -27,6 +39,14 @@ def make_chains(words, chain_size):
 
 
 def generate(words, length, chain_size=2, seed=None):
+    """
+    >>> generate(["Кот", "спит"], 5, seed=7)
+    'Кот спит Кот спит Кот'
+    >>> generate(["Кот"], 2)
+    Traceback (most recent call last):
+    ...
+    ValueError: В исходном тексте слишком мало слов.
+    """
     if length <= 0:
         raise ValueError("Длина должна быть больше нуля.")
     if chain_size < 2:
