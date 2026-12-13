@@ -1,10 +1,10 @@
 # Задание 3. Arch Linux, RAID1 и UEFI
 
-Arch Linux установлен вручную в QEMU на два файла qcow2 по 20 ГиБ. SeaBIOS и OVMF — прошивки гостевой машины. ВМ получает только виртуальные диски VirtIO с серийными номерами `arch03-a` и `arch03-b`.
+Ставим Arch Linux вручную в QEMU. Подключаем два виртуальных диска qcow2 по 20 ГиБ через VirtIO. Для начала используем SeaBIOS, потом переключаем ВМ на OVMF. Задаём серийные номера `arch03-a` и `arch03-b`.
 
 ## Установка
 
-Создайте два пустых образа командой `qemu-img create -f qcow2 arch03-a.qcow2 20G` и аналогичной командой для B. Запустите QEMU с SeaBIOS и официальным ISO Arch Linux. На хосте Windows из каталога с образами и QEMU:
+Создаём два пустых образа командой `qemu-img create -f qcow2 arch03-a.qcow2 20G` и аналогичной командой для B. Запускаем QEMU с SeaBIOS и официальным ISO Arch Linux. На Windows запускаем из каталога с образами и QEMU.
 
 ```powershell
 $qemu = './portable/qemu-system-x86_64.exe'
@@ -16,7 +16,7 @@ $b = @('-drive','file=arch03-b.qcow2,if=none,id=db,format=qcow2',
 & $qemu @vm @a @b -drive file=archlinux.iso,media=cdrom,readonly=on -boot d
 ```
 
-Следующие команды выполняются в Arch Linux с установочного ISO. Перед разметкой сверьте размеры и серийные номера. На каждом GPT-диске раздел 1 отведён для Legacy GRUB, раздел 2 — отдельный ESP в FAT32, раздел 3 входит в зеркало.
+Загружаемся с ISO. Перед разметкой сверяем размеры и серийные номера. На обоих дисках создаём таблицу разделов GPT. Первый раздел выделяем под Legacy GRUB, второй форматируем в FAT32 для UEFI, третий добавляем в RAID1.
 
 ```bash
 lsblk -o NAME,SIZE,TYPE,SERIAL
@@ -36,14 +36,14 @@ echo arch-raid > /etc/hostname
 passwd
 ```
 
-В `/etc/mkinitcpio.conf` задайте:
+В `/etc/mkinitcpio.conf` задаём следующие параметры.
 
 ```bash
 MODULES=(virtio_pci virtio_blk raid1 ext4)
 HOOKS=(base udev autodetect modconf block mdadm_udev raid1_degraded filesystems keyboard fsck)
 ```
 
-На первом запуске с одним диском GRUB загрузил ядро, но `/dev/md0` оставался неактивным до проверки ext4. Хук дожидается udev и запускает найденный массив до монтирования корня.
+При первом запуске с одним диском дошли до ядра, но не смогли смонтировать корень. Добавляем хук в initramfs. Дожидаемся завершения работы udev и запускаем массив до проверки ext4.
 
 ```bash
 install -d /etc/initcpio/{install,hooks}
@@ -75,11 +75,11 @@ umount -R /mnt
 poweroff
 ```
 
-Корень и `/boot` находятся на RAID1. Оба ESP монтируются вручную только при обслуживании GRUB.
+Корень и `/boot` держим на RAID1. Оба ESP монтируем вручную при настройке GRUB.
 
 ## Переключение на UEFI
 
-Проверьте запуск без ISO командой `& $qemu @vm @a @b`. Выключите гостя и запустите его через OVMF с отдельным файлом NVRAM.
+Проверяем запуск без ISO командой `& $qemu @vm @a @b`. Выключаем ВМ и запускаем её через OVMF с отдельным файлом NVRAM.
 
 ```powershell
 Copy-Item portable/share/edk2-i386-vars.fd vars.fd  # один раз на новую ВМ
@@ -88,7 +88,7 @@ $efi = @('-drive','if=pflash,format=raw,readonly=on,file=portable/share/edk2-x86
 & $qemu @vm @a @b @efi
 ```
 
-После первой загрузки через `EFI/BOOT/BOOTX64.EFI` зарегистрируйте оба загрузчика внутри гостя.
+После первой загрузки через `EFI/BOOT/BOOTX64.EFI` добавляем две записи о загрузчиках внутри ВМ.
 
 ```bash
 efibootmgr -c -d /dev/vdb -p 2 -L Arch-B -l '\EFI\Arch-B\grubx64.efi'
@@ -98,9 +98,9 @@ efibootmgr -v
 
 ## Проверка
 
-Для имитации отказа выключайте гостя через `systemctl poweroff` и запускайте QEMU с одним аргументом диска: `@b` или `@a`. В госте проверьте `grep -H . /sys/block/vd*/serial`, `findmnt -no SOURCE,FSTYPE /`, `efibootmgr -v` и `cat /proc/mdstat`. С одним диском имя `vda` зависит от порядка обнаружения. Серийный номер и состояние массива указывают, какой участник остался.
+Чтобы проверить отказ диска, выключаем ВМ через `systemctl poweroff` и запускаем QEMU с одним аргументом диска: `@b` или `@a`. Внутри ВМ проверяем `grep -H . /sys/block/vd*/serial`, `findmnt -no SOURCE,FSTYPE /`, `efibootmgr -v` и `cat /proc/mdstat`. С одним диском можем увидеть `vda` и для A, и для B. Поэтому смотрим на серийный номер и состояние массива.
 
-При запуске только с B запишите строку `arch03-written-with-disk-b` в `/root/raid-check`, выполните `sync` и выключите гостя. Верните A. Если он не добавился автоматически, после сверки серийных номеров выполните `mdadm /dev/md0 --re-add /dev/vda3 || mdadm /dev/md0 --add /dev/vda3`. Дождитесь `[UU]`, отсутствия строки `recovery` и значения `idle` в `/sys/block/md0/md/sync_action`. Проверьте содержимое файла. Затем повторите проверку только с A и верните B аналогично, используя `/dev/vdb3`.
+При запуске только с B записываем строку `arch03-written-with-disk-b` в `/root/raid-check`, выполняем `sync` и выключаем ВМ. Возвращаем A. Если массив сам его не подхватил, сверяем серийные номера и выполняем `mdadm /dev/md0 --re-add /dev/vda3 || mdadm /dev/md0 --add /dev/vda3`. Ждём `[UU]`, отсутствия строки `recovery` и значения `idle` в `/sys/block/md0/md/sync_action`. Читаем контрольный файл. Повторяем проверку только с A и возвращаем B через `/dev/vdb3`.
 
 ### Фрагменты вывода ВМ
 
@@ -112,7 +112,7 @@ efibootmgr -v
 | OVMF, только A, серийный номер `arch03-a` | `/dev/md0 ext4` | `[2/1] [U_]` |
 | OVMF, после возврата B | `/dev/md0 ext4` | `[2/2] [UU]` |
 
-Контрольный файл содержал `arch03-written-with-disk-b` после возврата A, при загрузке только с A и после возврата B. После обеих пересборок `sync_action` имел значение `idle`. Для продолжения проверки использованы отдельные qcow2-слои с базовыми образами в режиме чтения, копия файла OVMF NVRAM и запуск QEMU с `-nic none`.
+В контрольном файле видим строку `arch03-written-with-disk-b` после возврата A, при загрузке только с A и после возврата B. После обеих пересборок видим `idle` в `sync_action`. Запуск с одним A и возврат B проверяем на отдельных слоях qcow2 с копией NVRAM и отключённой сетью.
 
 ```text
 BootCurrent: 0009
@@ -120,6 +120,8 @@ Boot0008* Arch-B HD(2,GPT,92859461-e32d-467f-8666-5e98f4778f60,0x1000,0x200000)/
 Boot0009* Arch-A HD(2,GPT,57da94f8-167a-4d9c-aa35-de27b3e547ef,0x1000,0x200000)/\EFI\Arch-A\grubx64.efi
 ```
 
-При загрузке только с B `BootCurrent: 0008`.
+При загрузке только с B видим `BootCurrent: 0008`.
 
-[Условие задания](https://phys-dev.github.io/soft-dev-book/practicum/booting-linux-task.html) · [Процесс загрузки](https://phys-dev.github.io/soft-dev-book/linux/booting.html) · [Файловые системы](https://phys-dev.github.io/soft-dev-book/linux/filesystems.html) · [Установка Arch Linux](https://phys-dev.github.io/soft-dev-book/linux/install-arch-linux.html)
+![Загрузка в SeaBIOS, отказ диска A и восстановление RAID1](raid-console.png)
+
+Фрагменты сохранённых журналов QEMU.
