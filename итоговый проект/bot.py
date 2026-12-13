@@ -135,14 +135,10 @@ def parse_positions_list(text):
 
 # ---------- ПРИМЕНЕНИЕ ПОЗИЦИЙ (ИЗМЕНЕНО) ----------
 def apply_positions(users, positions, group_id=None):
-    """
-    Раскладывает очередь по заданному списку позиций.
-    Если человека из списка нет среди вставших в очередь — его позиция
-    пропускается, нижестоящие сдвигаются вверх. Оставшиеся рандомятся.
-    """
+
     if not positions: return None
 
-    # Собираем карту "нормализованное имя → uid" только для тех, кто встал в очередь
+    
     name_to_uid = {}
     for uid in users:
         try:
@@ -152,10 +148,10 @@ def apply_positions(users, positions, group_id=None):
         except Exception:
             continue
 
-    ordered = []      # итоговый порядок
-    used_uids = set() # уже размещённые
+    ordered = []      
+    used_uids = set() 
 
-    # Сортируем позиции по номеру
+
     try:
         sorted_pos = sorted(positions.items(), key=lambda x: int(x[0]))
     except (ValueError, TypeError):
@@ -168,9 +164,7 @@ def apply_positions(users, positions, group_id=None):
             if uid not in used_uids:
                 ordered.append(uid)
                 used_uids.add(uid)
-        # Если человека нет в очереди — позиция пропускается, нижестоящие сдвигаются
-
-    # Оставшиеся (кто не указан в списке или чьё место не задействовано) — рандомно в конец
+     
     remaining = [u for u in users if u not in used_uids]
     random.shuffle(remaining)
     ordered.extend(remaining)
