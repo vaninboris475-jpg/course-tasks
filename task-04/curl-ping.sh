@@ -1,0 +1,1 @@
+while :; do (curl -s --max-time 4 -o /dev/null -w "$(date -u +%FT%T.%3NZ) %{http_code} %{time_namelookup} %{time_connect} %{time_appconnect} %{time_starttransfer} %{time_total}\n" https://storage.mds.yandex.net/ping | awk '{printf "%s %s %.6f %.6f %.6f %.6f\n",$1,$2,($4?$4-$3:0),($5?$5-$4:0),$6,$7}') & sleep 1; done
