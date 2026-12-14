@@ -1,0 +1,29 @@
+name: Kitty
+on:
+  push:
+    branches: [main]
+    paths: ['task-07/**', '.github/workflows/kitty.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: task-07
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build
+      - name: Check both Unix sockets and rendered page
+        run: |
+          for service in nginx backend; do
+            socket=backend
+            if [ "$service" = nginx ]; then socket=frontend; fi
+            docker compose exec -T "$service" sh -ec "for i in 1 2 3 4 5; do test -S /run/kitty/$socket.sock && exit 0; sleep 2; done; exit 1"
+          done
+          curl --retry 5 --retry-all-errors --max-time 15 -fsS http://localhost/ | grep -E '<img[^>]+src="https?://[^"]+"'
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down -v
